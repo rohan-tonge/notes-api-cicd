@@ -1,4 +1,3 @@
-
 name: Deploy Notes API to Amazon ECS
 
 on:
@@ -62,6 +61,11 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
           aws-region: ${{ env.AWS_REGION }}
+          role-session-name: GitHubActionsNotesApi
+          retry-max-attempts: 2
+          action-timeout-s: 30
+          mask-aws-account-id: false
+          unset-current-credentials: true
 
       # 7. Login to Amazon ECR
       - name: Login to Amazon ECR
