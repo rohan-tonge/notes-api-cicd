@@ -1,3 +1,4 @@
+
 name: Deploy Notes API to Amazon ECS
 
 on:
@@ -41,19 +42,53 @@ jobs:
       - name: Build application
         run: npm run build
 
-      # 5. Debug GitHub OIDC claims
-      - name: Debug GitHub OIDC claims
+      # 5. Debug GitHub OIDC signing key
+      - name: Debug GitHub OIDC signing key
         uses: actions/github-script@v7
         with:
           script: |
             const token = await core.getIDToken("sts.amazonaws.com");
+
+            const parts = token.split(".");
+            const header = JSON.parse(
+              Buffer.from(parts[0], "base64url").toString()
+            );
             const payload = JSON.parse(
-              Buffer.from(token.split(".")[1], "base64url").toString()
+              Buffer.from(parts[1], "base64url").toString()
             );
 
             core.info(`Issuer: ${payload.iss}`);
             core.info(`Audience: ${payload.aud}`);
             core.info(`Subject: ${payload.sub}`);
+            core.info(`Signing key ID: ${header.kid}`);
+
+            const discoveryResponse = await fetch(
+              `${payload.iss}/.well-known/openid-configuration`
+            );
+
+            if (!discoveryResponse.ok) {
+              throw new Error("GitHub OIDC discovery endpoint failed");
+            }
+
+            const discovery = await discoveryResponse.json();
+
+            core.info(`JWKS URL: ${discovery.jwks_uri}`);
+
+            const jwksResponse = await fetch(discovery.jwks_uri);
+
+            if (!jwksResponse.ok) {
+              throw new Error("GitHub JWKS endpoint failed");
+            }
+
+            const jwks = await jwksResponse.json();
+
+            const matchingKey = jwks.keys.find(
+              key => key.kid === header.kid
+            );
+
+            core.info(
+              `Signing key found in JWKS: ${Boolean(matchingKey)}`
+            );
 
       # 6. Authenticate GitHub Actions with AWS using OIDC
       - name: Configure AWS credentials
@@ -63,8 +98,6 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: GitHubActionsNotesApi
           retry-max-attempts: 2
-          action-timeout-s: 30
-          mask-aws-account-id: false
           unset-current-credentials: true
 
       # 7. Login to Amazon ECR
