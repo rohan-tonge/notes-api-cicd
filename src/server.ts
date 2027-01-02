@@ -19,6 +19,9 @@ app.use(
 app.get("/api/health", (_request, response) => {
   response.status(200).json({ status: "ok" });
 });
+app.get("/hello", (_request, response) => {
+  response.status(200).json({ message: "Hello, World!" });
+});
 
 app.use("/api/notes", notesRouter);
 
